@@ -53,7 +53,12 @@ function renderRoster() {
   for (const clan of state.clans) {
     const chip = document.createElement("span");
     chip.className = "chip";
-    chip.innerHTML = `<span>${clan.name} <strong>[${clan.tag}]</strong></span>`;
+    const labelSpan = document.createElement("span");
+    labelSpan.textContent = `${clan.name} `;
+    const tagStrong = document.createElement("strong");
+    tagStrong.textContent = `[${clan.tag}]`;
+    labelSpan.appendChild(tagStrong);
+    chip.appendChild(labelSpan);
 
     const personalBtn = document.createElement("button");
     personalBtn.type = "button";
@@ -91,19 +96,31 @@ async function handleManualImage(entryIndex, file) {
   const entry = state.entries[entryIndex];
   const reader = new FileReader();
   reader.onload = async () => {
-    const res = await fetch("/api/ocr", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        expected_name: entry.expected_name || entry.clan_name,
-        expected_tag: entry.expected_tag || entry.clan_tag,
-        image_data_url: reader.result,
-      }),
-    });
-    const data = await res.json();
-    if (data.entry) {
-      state.entries[entryIndex] = { ...data.entry, include: true, confirmed: false };
-      renderCards();
+    try {
+      const res = await fetch("/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expected_name: entry.expected_name || entry.clan_name,
+          expected_tag: entry.expected_tag || entry.clan_tag,
+          image_data_url: reader.result,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        saveBanner.textContent = data.error || `OCR failed (HTTP ${res.status}).`;
+        saveBanner.classList.add("error");
+        saveBanner.classList.remove("hidden");
+        return;
+      }
+      if (data.entry) {
+        state.entries[entryIndex] = { ...data.entry, include: true, confirmed: false };
+        renderCards();
+      }
+    } catch (err) {
+      saveBanner.textContent = `OCR upload failed: ${err.message || err}`;
+      saveBanner.classList.add("error");
+      saveBanner.classList.remove("hidden");
     }
   };
   reader.readAsDataURL(file);
@@ -163,16 +180,22 @@ function renderCards() {
 
     // Right: Editable fields + warnings + confirm
     const right = document.createElement("div");
-    const badgeClass = entry.needs_review ? "warn" : "ok";
-    const badgeText = entry.needs_review ? "Needs Review" : "OCR Verified";
-    const timeText = entry.elapsed_seconds !== undefined ? `<span class="delta">${entry.elapsed_seconds}s</span>` : "";
-
-    right.innerHTML = `
-      <div class="card-head">
-        <strong>${entry.expected_name || entry.clan_name} [${entry.expected_tag || entry.clan_tag}]${timeText}</strong>
-        <span class="badge ${badgeClass}">${badgeText}</span>
-      </div>
-    `;
+    const cardHead = document.createElement("div");
+    cardHead.className = "card-head";
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = `${entry.expected_name || entry.clan_name} [${entry.expected_tag || entry.clan_tag}]`;
+    if (entry.elapsed_seconds !== undefined) {
+      const timeEl = document.createElement("span");
+      timeEl.className = "delta";
+      timeEl.textContent = `${entry.elapsed_seconds}s`;
+      titleEl.appendChild(timeEl);
+    }
+    const badgeEl = document.createElement("span");
+    badgeEl.className = `badge ${entry.needs_review ? "warn" : "ok"}`;
+    badgeEl.textContent = entry.needs_review ? "Needs Review" : "OCR Verified";
+    cardHead.appendChild(titleEl);
+    cardHead.appendChild(badgeEl);
+    right.appendChild(cardHead);
 
     if (entry.warnings && entry.warnings.length > 0) {
       const ul = document.createElement("ul");
@@ -314,19 +337,29 @@ runCaptureBtn.addEventListener("click", async () => {
   saveBanner.classList.remove("hidden");
 
   const poll = setInterval(async () => {
-    const sRes = await fetch("/api/run/status");
-    const status = await sRes.json();
-    if (!status.running) {
+    try {
+      const sRes = await fetch("/api/run/status");
+      if (!sRes.ok) throw new Error(`HTTP ${sRes.status}`);
+      const status = await sRes.json();
+      if (!status.running) {
+        clearInterval(poll);
+        runCaptureBtn.disabled = false;
+        runCaptureBtn.textContent = "Run Auto-Capture";
+        if (status.status === "error") {
+          saveBanner.textContent = `Auto-capture failed: ${status.error}`;
+          saveBanner.classList.add("error");
+        } else {
+          saveBanner.textContent = "Auto-capture complete! Review and confirm each clan below.";
+          await loadState();
+        }
+        saveBanner.classList.remove("hidden");
+      }
+    } catch (err) {
       clearInterval(poll);
       runCaptureBtn.disabled = false;
       runCaptureBtn.textContent = "Run Auto-Capture";
-      if (status.status === "error") {
-        saveBanner.textContent = `Auto-capture failed: ${status.error}`;
-        saveBanner.classList.add("error");
-      } else {
-        saveBanner.textContent = "Auto-capture complete! Review and confirm each clan below.";
-        await loadState();
-      }
+      saveBanner.textContent = `Lost connection while checking auto-capture status: ${err.message || err}`;
+      saveBanner.classList.add("error");
       saveBanner.classList.remove("hidden");
     }
   }, 1500);

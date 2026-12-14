@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import re
 import threading
 import webbrowser
 from datetime import datetime, timezone
@@ -230,7 +231,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             _, b64 = data_url.split(",", 1)
             raw_bytes = base64.b64decode(b64)
             stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
-            out_path = CAPTURES_DIR / f"{expected_tag or 'CLAN'}-manual-{stamp}.png"
+            safe_tag = re.sub(r"[^A-Z0-9_-]", "", expected_tag) or "CLAN"
+            out_path = CAPTURES_DIR / f"{safe_tag}-manual-{stamp}.png"
             out_path.write_bytes(raw_bytes)
 
             try:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ CAPTURES_DIR = BASE_DIR / "captures"
 CLANS_FILE = DATA_DIR / "clans.json"
 CONFIG_FILE = DATA_DIR / "config.json"
 LATEST_SNAPSHOT_FILE = SNAPSHOTS_DIR / "latest.json"
+_FILE_LOCK = threading.RLock()
 
 OFFICIAL_FIELDS = (
     "clan_name",
@@ -60,50 +62,54 @@ def load_clans() -> list[dict[str, str]]:
 
 def save_clans(clans: list[dict[str, str]]) -> None:
     """Persist the selected UDA clan roster."""
-    ensure_dirs()
-    CLANS_FILE.write_text(json.dumps(clans, indent=2) + "\n", encoding="utf-8")
+    with _FILE_LOCK:
+        ensure_dirs()
+        CLANS_FILE.write_text(json.dumps(clans, indent=2) + "\n", encoding="utf-8")
 
 
 def add_clan(name: str, tag: str) -> bool:
     """Add a clan by name and tag if tag is not already present."""
-    clans = load_clans()
-    norm_tag = tag.strip().upper()
-    if any(c["tag"].upper() == norm_tag for c in clans):
-        return False
-    clans.append({"name": name.strip(), "tag": norm_tag})
-    save_clans(clans)
-    return True
+    with _FILE_LOCK:
+        clans = load_clans()
+        norm_tag = tag.strip().upper()
+        if any(c["tag"].upper() == norm_tag for c in clans):
+            return False
+        clans.append({"name": name.strip(), "tag": norm_tag})
+        save_clans(clans)
+        return True
 
 
 def remove_clan(tag_or_name: str) -> bool:
     """Remove a clan matching tag (case-insensitive) or exact name."""
-    clans = load_clans()
-    needle = tag_or_name.strip().lower()
-    remaining = [
-        c
-        for c in clans
-        if c["tag"].lower() != needle and c["name"].lower() != needle
-    ]
-    if len(remaining) == len(clans):
-        return False
-    save_clans(remaining)
-    return True
+    with _FILE_LOCK:
+        clans = load_clans()
+        needle = tag_or_name.strip().lower()
+        remaining = [
+            c
+            for c in clans
+            if c["tag"].lower() != needle and c["name"].lower() != needle
+        ]
+        if len(remaining) == len(clans):
+            return False
+        save_clans(remaining)
+        return True
 
 
 def set_personal_clan(tag: str) -> bool:
     """Mark a clan as the user's personal Clan Space clan (toggles off if already set)."""
-    clans = load_clans()
-    needle = tag.strip().upper()
-    found = False
-    for c in clans:
-        if c["tag"].upper() == needle:
-            c["is_personal"] = not bool(c.get("is_personal", False))
-            found = True
-        else:
-            c["is_personal"] = False
-    if found:
-        save_clans(clans)
-    return found
+    with _FILE_LOCK:
+        clans = load_clans()
+        needle = tag.strip().upper()
+        found = False
+        for c in clans:
+            if c["tag"].upper() == needle:
+                c["is_personal"] = not bool(c.get("is_personal", False))
+                found = True
+            else:
+                c["is_personal"] = False
+        if found:
+            save_clans(clans)
+        return found
 
 
 def load_latest_snapshot() -> dict[str, Any] | None:
@@ -153,33 +159,39 @@ def sanitize_official_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
 def save_snapshot(confirmed_entries: list[dict[str, Any]]) -> dict[str, str]:
     """Save an immutable timestamped JSON + CSV snapshot and update latest.json."""
-    ensure_dirs()
-    now = datetime.now(timezone.utc)
-    stamp = now.strftime("%Y-%m-%dT%H-%M-%SZ")
-    clean_clans = [sanitize_official_entry(e) for e in confirmed_entries]
+    with _FILE_LOCK:
+        ensure_dirs()
+        now = datetime.now(timezone.utc)
+        stamp = now.strftime("%Y-%m-%dT%H-%M-%SZ")
+        clean_clans = [sanitize_official_entry(e) for e in confirmed_entries]
 
-    payload = {
-        "schema_version": 1,
-        "game": "Dueling Grounds",
-        "generated_at": now.isoformat().replace("+00:00", "Z"),
-        "clans": clean_clans,
-    }
+        payload = {
+            "schema_version": 1,
+            "game": "Dueling Grounds",
+            "generated_at": now.isoformat().replace("+00:00", "Z"),
+            "clans": clean_clans,
+        }
 
-    json_path = SNAPSHOTS_DIR / f"glory-{stamp}.json"
-    csv_path = SNAPSHOTS_DIR / f"glory-{stamp}.csv"
+        json_path = SNAPSHOTS_DIR / f"glory-{stamp}.json"
+        csv_path = SNAPSHOTS_DIR / f"glory-{stamp}.csv"
+        suffix = 2
+        while json_path.exists() or csv_path.exists():
+            json_path = SNAPSHOTS_DIR / f"glory-{stamp}-{suffix}.json"
+            csv_path = SNAPSHOTS_DIR / f"glory-{stamp}-{suffix}.csv"
+            suffix += 1
 
-    json_text = json.dumps(payload, indent=2) + "\n"
-    json_path.write_text(json_text, encoding="utf-8")
-    LATEST_SNAPSHOT_FILE.write_text(json_text, encoding="utf-8")
+        json_text = json.dumps(payload, indent=2) + "\n"
+        json_path.write_text(json_text, encoding="utf-8")
+        LATEST_SNAPSHOT_FILE.write_text(json_text, encoding="utf-8")
 
-    with csv_path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(OFFICIAL_FIELDS))
-        writer.writeheader()
-        for row in clean_clans:
-            writer.writerow(row)
+        with csv_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(OFFICIAL_FIELDS))
+            writer.writeheader()
+            for row in clean_clans:
+                writer.writerow(row)
 
-    return {
-        "json_path": str(json_path),
-        "csv_path": str(csv_path),
-        "latest_path": str(LATEST_SNAPSHOT_FILE),
-    }
+        return {
+            "json_path": str(json_path),
+            "csv_path": str(csv_path),
+            "latest_path": str(LATEST_SNAPSHOT_FILE),
+        }

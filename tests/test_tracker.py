@@ -184,5 +184,106 @@ class TestNavigatorHelpers(unittest.TestCase):
         self.assertIsNone(navigator._find_sidebar_match(sidebar_ocr, "Team Zenin", "ZN"))
 
 
+class TestReviewServer(unittest.TestCase):
+    def test_snapshot_collision_and_http_routes(self) -> None:
+        import base64
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from unittest.mock import patch
+
+        import review_server
+        import snapshot
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            orig_snap = snapshot.SNAPSHOTS_DIR
+            orig_latest = snapshot.LATEST_SNAPSHOT_FILE
+            orig_data = snapshot.DATA_DIR
+            orig_clans = snapshot.CLANS_FILE
+            orig_caps = snapshot.CAPTURES_DIR
+            orig_srv_caps = review_server.CAPTURES_DIR
+
+            snapshot.SNAPSHOTS_DIR = tmp_dir / "snapshots"
+            snapshot.LATEST_SNAPSHOT_FILE = snapshot.SNAPSHOTS_DIR / "latest.json"
+            snapshot.DATA_DIR = tmp_dir / "data"
+            snapshot.CLANS_FILE = snapshot.DATA_DIR / "clans.json"
+            snapshot.CAPTURES_DIR = tmp_dir / "captures"
+            review_server.CAPTURES_DIR = snapshot.CAPTURES_DIR
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), review_server.ReviewHandler)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            try:
+                base = f"http://127.0.0.1:{port}"
+
+                # 1. Path traversal on GET /captures/ is blocked
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(f"{base}/captures/../data/clans.json")
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 2. /api/snapshot rejects unconfirmed entry
+                bad_req = urllib.request.Request(
+                    f"{base}/api/snapshot",
+                    data=json.dumps({"entries": [{"clan_tag": "UDA", "confirmed": False}]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                    urllib.request.urlopen(bad_req)
+                self.assertEqual(ctx2.exception.code, 400)
+
+                # 3. /api/ocr sanitizes expected_tag so it cannot write outside CAPTURES_DIR
+                tiny_png = base64.b64encode(b"fakepng").decode("ascii")
+                ocr_req = urllib.request.Request(
+                    f"{base}/api/ocr",
+                    data=json.dumps(
+                        {
+                            "expected_name": "Test Clan",
+                            "expected_tag": "../../evil",
+                            "image_data_url": f"data:image/png;base64,{tiny_png}",
+                        }
+                    ).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                fake_entry = {
+                    "clan_name": "Test Clan",
+                    "clan_tag": "EVIL",
+                    "region": "North America",
+                    "glory": 100,
+                    "honor": 50,
+                    "captured_at": "2026-12-07T00:00:00Z",
+                }
+                with patch.object(review_server, "extract_from_visit_screenshot", return_value=fake_entry), \
+                     patch.object(review_server, "close_worker"):
+                    with urllib.request.urlopen(ocr_req) as resp:
+                        self.assertEqual(resp.status, 200)
+
+                saved_files = list(snapshot.CAPTURES_DIR.glob("*.png"))
+                self.assertEqual(len(saved_files), 1)
+                self.assertTrue(saved_files[0].name.startswith("EVIL-manual-"))
+
+                # 4. Same-second save_snapshot does not overwrite existing snapshot
+                entry = {**fake_entry, "confirmed": True}
+                p1 = snapshot.save_snapshot([entry])
+                p2 = snapshot.save_snapshot([entry])
+                self.assertNotEqual(p1["json_path"], p2["json_path"])
+                self.assertTrue(Path(p1["json_path"]).exists())
+                self.assertTrue(Path(p2["json_path"]).exists())
+            finally:
+                server.shutdown()
+                server.server_close()
+                snapshot.SNAPSHOTS_DIR = orig_snap
+                snapshot.LATEST_SNAPSHOT_FILE = orig_latest
+                snapshot.DATA_DIR = orig_data
+                snapshot.CLANS_FILE = orig_clans
+                snapshot.CAPTURES_DIR = orig_caps
+                review_server.CAPTURES_DIR = orig_srv_caps
+
+
 if __name__ == "__main__":
     unittest.main()

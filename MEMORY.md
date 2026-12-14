@@ -14,7 +14,6 @@ Local, zero-pip-dependency Windows tool for capturing official Dueling Grounds c
 - `win_input.py` — DPI-aware `ctypes` Windows helpers (`AttachThreadInput` focus, `SetCursorPos` + `MOUSEEVENTF_MOVE` + `SendInput` clicks, `VkKeyScanW` typing, `press_tab`, `<1ms` `is_window_black` pixel check).
 - `ocr_extractor.py` — Screenshot OCR parser, validation flags (`needs_review`), and warm PowerShell worker lifecycle (`close_worker()`).
 - `ocr_worker.ps1` — Persistent PowerShell + WinRT `Windows.Media.Ocr` worker with `SetProcessDpiAwareness(2)` and C# `LockBits` `ColorMaskHelper`.
-- `ocr.ps1` — Standalone single-shot PowerShell OCR script.
 - `review_server.py` — Local HTTP server (`ThreadingHTTPServer`) serving `web/` and `/api/state`, `/api/run`, `/api/run/status`, `/api/ocr`, `/api/clear`, `/api/snapshot`, `/api/clans/*`.
 - `web/index.html`, `web/app.js`, `web/styles.css` — Browser review UI (screenshot zoom, `Ctrl+V`/drag-drop/upload fallback, `Confirm All`, `Clear Session`, `☆/★ Personal` clan toggle, delta display, `Save Snapshot` gate).
 - `snapshot.py` — Manages `data/clans.json`, `data/config.json`, `snapshots/glory-<ts>.json`, `snapshots/glory-<ts>.csv`, `snapshots/latest.json`, and `glory_delta`.
