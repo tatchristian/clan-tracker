@@ -1,0 +1,8 @@
+{
+  "place_id": "",
+  "window_title_match": "Roblox",
+  "step_delay_ms": 650,
+  "search_wait_ms": 1100,
+  "visit_load_delay_ms": 1800,
+  "review_port": 8765
+}

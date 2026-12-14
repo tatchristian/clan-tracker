@@ -1,0 +1,130 @@
+[
+  {
+    "name": "United Dueling Amity",
+    "tag": "UDA",
+    "is_personal": false
+  },
+  {
+    "name": "KachiX",
+    "tag": "KX",
+    "is_personal": true
+  },
+  {
+    "name": "Imperium of Anathema",
+    "tag": "IOA",
+    "is_personal": false
+  },
+  {
+    "name": "The Divine Arc",
+    "tag": "TDA",
+    "is_personal": false
+  },
+  {
+    "name": "Six Star Serpents",
+    "tag": "SIX"
+  },
+  {
+    "name": "Blue Fire",
+    "tag": "BLFR"
+  },
+  {
+    "name": "ZENYTH",
+    "tag": "ZNTH"
+  },
+  {
+    "name": "Vexx",
+    "tag": "VEXX"
+  },
+  {
+    "name": "Kaze",
+    "tag": "KAZE"
+  },
+  {
+    "name": "xDRx",
+    "tag": "DRX"
+  },
+  {
+    "name": "The Fallens",
+    "tag": "FALN"
+  },
+  {
+    "name": "Deathwatch",
+    "tag": "DWCH"
+  },
+  {
+    "name": "Kill N Destroy",
+    "tag": "KNDX"
+  },
+  {
+    "name": "Lynx Clan",
+    "tag": "TOBI"
+  },
+  {
+    "name": "Leviathans",
+    "tag": "LVN"
+  },
+  {
+    "name": "Novita Black Knights",
+    "tag": "NVBK"
+  },
+  {
+    "name": "Raven",
+    "tag": "RVN"
+  },
+  {
+    "name": "Templarios Carmesi",
+    "tag": "TCI"
+  },
+  {
+    "name": "Crimson Reign",
+    "tag": "GORE"
+  },
+  {
+    "name": "Eternal Sakuras",
+    "tag": "ES"
+  },
+  {
+    "name": "Eternals",
+    "tag": "ETS"
+  },
+  {
+    "name": "Fusion",
+    "tag": "FUSN"
+  },
+  {
+    "name": "Musho",
+    "tag": "MSO"
+  },
+  {
+    "name": "Nexus",
+    "tag": "NEX"
+  },
+  {
+    "name": "Qpal",
+    "tag": "QPL"
+  },
+  {
+    "name": "Suzaku",
+    "tag": "SZKU"
+  },
+  {
+    "name": "Veltarion Imperium",
+    "tag": "VT"
+  },
+  {
+    "name": "Valour",
+    "tag": "VLR"
+  },
+  {
+    "name": "Yamana",
+    "tag": "YAM"
+  },
+  {
+    "name": "Team Zenin",
+    "tag": "ZN"
+  },
+  {
+    "name": "Mizu",
+    "tag": "MIZU"
+  }
+]

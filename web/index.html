@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UDA Glory Snapshot Review</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>UDA Official Glory Review</h1>
+      <p class="subtitle">Official Dueling Grounds standings only — separate from UDA Banner Points &amp; tournaments.</p>
+    </div>
+    <div class="actions">
+      <button id="clearSessionBtn" class="btn-secondary">Clear Session</button>
+      <button id="runCaptureBtn" class="btn-secondary">Run Auto-Capture</button>
+      <button id="confirmAllBtn" class="btn-secondary">Confirm All</button>
+      <button id="saveBtn" class="btn-primary" disabled>Save Snapshot</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="roster-bar">
+      <h2>Selected UDA Clans</h2>
+      <form id="addClanForm" class="add-form">
+        <input id="newClanName" type="text" placeholder="Clan name (e.g. United Dueling Amity)" required />
+        <input id="newClanTag" type="text" placeholder="Tag (e.g. UDA)" maxlength="8" required />
+        <button type="submit" class="btn-secondary">Add Clan</button>
+      </form>
+      <div id="rosterChips" class="chips"></div>
+    </section>
+
+    <div id="saveBanner" class="banner hidden"></div>
+    <section id="cards" class="cards"></section>
+  </main>
+
+  <div id="zoomModal" class="modal hidden">
+    <img id="zoomImg" alt="Screenshot preview" />
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
