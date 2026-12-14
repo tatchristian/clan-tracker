@@ -35,8 +35,13 @@ VK_SHIFT = 0x10
 VK_CONTROL = 0x11
 VK_BACK = 0x08
 VK_A = 0x41
+VK_F11 = 0x7A
 
+SW_MAXIMIZE = 3
 SW_RESTORE = 9
+SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
+MONITOR_DEFAULTTONEAREST = 2
 
 
 class MOUSEINPUT(ctypes.Structure):
@@ -93,6 +98,15 @@ class RECT(ctypes.Structure):
         ("top", wintypes.LONG),
         ("right", wintypes.LONG),
         ("bottom", wintypes.LONG),
+    ]
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", RECT),
+        ("rcWork", RECT),
+        ("dwFlags", wintypes.DWORD),
     ]
 
 
@@ -188,13 +202,18 @@ def _key_input(vk: int, scan: int = 0, flags: int = 0) -> INPUT:
     return inp
 
 
+def _press_key(vk: int) -> None:
+    """Press and release a single virtual key via scan code."""
+    scan = user32.MapVirtualKeyW(vk, 0)
+    _send_inputs([
+        _key_input(vk, scan, 0),
+        _key_input(vk, scan, KEYEVENTF_KEYUP),
+    ])
+
+
 def press_tab() -> None:
     """Press and release Tab (toggles Roblox's top-right playerlist/friends panel)."""
-    tab_scan = user32.MapVirtualKeyW(VK_TAB, 0)
-    _send_inputs([
-        _key_input(VK_TAB, tab_scan, 0),
-        _key_input(VK_TAB, tab_scan, KEYEVENTF_KEYUP),
-    ])
+    _press_key(VK_TAB)
 
 
 def clear_and_type(text: str) -> None:
@@ -298,3 +317,90 @@ def capture_window_png(
         text=True,
     )
     return out_path
+
+
+def _get_monitor_rects(hwnd: int) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Return (monitor_rect, work_rect) as (left, top, right, bottom) for hwnd's display."""
+    hmon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    if not hmon or not user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+        w = user32.GetSystemMetrics(0)
+        h = user32.GetSystemMetrics(1)
+        return ((0, 0, w, h), (0, 0, w, h))
+    m = info.rcMonitor
+    wk = info.rcWork
+    return (
+        (m.left, m.top, m.right, m.bottom),
+        (wk.left, wk.top, wk.right, wk.bottom),
+    )
+
+
+def compute_16_9_rect(work_rect: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """Compute a centered 16:9 (x, y, width, height) inside the monitor work area."""
+    w_left, w_top, w_right, w_bottom = work_rect
+    work_w = max(1, w_right - w_left)
+    work_h = max(1, w_bottom - w_top)
+    target_h = int(work_h * 0.90)
+    target_w = min(work_w, int(round(target_h * 16 / 9)))
+    if target_w == work_w:
+        target_h = min(work_h, int(round(target_w * 9 / 16)))
+    x = w_left + (work_w - target_w) // 2
+    y = w_top + (work_h - target_h) // 2
+    return (x, y, target_w, target_h)
+
+
+def ensure_16_9_window(hwnd: int, max_aspect: float = 1.9) -> dict[str, object] | None:
+    """If hwnd is wider than max_aspect (e.g. ultrawide), resize it to 16:9 and return restore state."""
+    _left, _top, width, height = get_client_rect(hwnd)
+    if height <= 0 or (width / height) <= max_aspect:
+        return None
+
+    win_rect = RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(win_rect))
+    orig_rect = (
+        win_rect.left,
+        win_rect.top,
+        win_rect.right - win_rect.left,
+        win_rect.bottom - win_rect.top,
+    )
+    was_maximized = bool(user32.IsZoomed(hwnd))
+    mon_rect, work_rect = _get_monitor_rects(hwnd)
+    was_fullscreen = (
+        not was_maximized
+        and win_rect.left <= mon_rect[0]
+        and win_rect.top <= mon_rect[1]
+        and win_rect.right >= mon_rect[2]
+        and win_rect.bottom >= mon_rect[3]
+    )
+
+    if was_fullscreen:
+        _press_key(VK_F11)
+        time.sleep(0.45)
+    elif was_maximized:
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        time.sleep(0.25)
+
+    x, y, tw, th = compute_16_9_rect(work_rect)
+    user32.SetWindowPos(hwnd, 0, x, y, tw, th, SWP_NOZORDER | SWP_NOACTIVATE)
+    time.sleep(0.35)
+    return {
+        "orig_rect": orig_rect,
+        "was_maximized": was_maximized,
+        "was_fullscreen": was_fullscreen,
+    }
+
+
+def restore_window(hwnd: int, saved_state: dict[str, object] | None) -> None:
+    """Restore hwnd to its original size/maximized/fullscreen state after capture."""
+    if not saved_state:
+        return
+    if saved_state.get("was_fullscreen"):
+        focus_window(hwnd)
+        _press_key(VK_F11)
+        time.sleep(0.35)
+    elif saved_state.get("was_maximized"):
+        user32.ShowWindow(hwnd, SW_MAXIMIZE)
+    else:
+        ox, oy, ow, oh = saved_state["orig_rect"]  # type: ignore[misc]
+        user32.SetWindowPos(hwnd, 0, ox, oy, ow, oh, SWP_NOZORDER | SWP_NOACTIVATE)

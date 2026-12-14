@@ -19,12 +19,14 @@ from ocr_extractor import (
 from snapshot import CAPTURES_DIR, ensure_dirs, load_clans, load_config
 from win_input import (
     clear_and_type,
+    ensure_16_9_window,
     find_window,
     focus_window,
     get_client_rect,
     is_window_black,
     move_and_click,
     press_tab,
+    restore_window,
 )
 
 SESSION_LATEST_FILE = CAPTURES_DIR / "session-latest.json"
@@ -571,6 +573,9 @@ def run_capture_session() -> Path:
 
     hwnd = _ensure_roblox_window(config)
     focus_window(hwnd)
+    saved_window_state = ensure_16_9_window(hwnd)
+    if saved_window_state is not None:
+        print("Ultrawide window detected; temporarily resized Roblox to 16:9 for capture.")
 
     probe_path = CAPTURES_DIR / "_probe.png"
     results: list[dict[str, Any]] = []
@@ -607,6 +612,7 @@ def run_capture_session() -> Path:
             print(f"Finished {tag} in {entry['elapsed_seconds']}s")
             results.append(entry)
     finally:
+        restore_window(hwnd, saved_window_state)
         close_worker()
 
     session_payload = {

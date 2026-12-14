@@ -285,5 +285,22 @@ class TestReviewServer(unittest.TestCase):
                 review_server.CAPTURES_DIR = orig_srv_caps
 
 
+class TestUltrawideResize(unittest.TestCase):
+    def test_compute_16_9_rect_and_skip_normal_aspect(self) -> None:
+        from unittest.mock import patch
+
+        import win_input
+
+        # 3440x1440 ultrawide work area -> centered ~16:9 box
+        x, y, w, h = win_input.compute_16_9_rect((0, 0, 3440, 1400))
+        self.assertAlmostEqual(w / h, 16 / 9, places=2)
+        self.assertEqual(x, (3440 - w) // 2)
+        self.assertEqual(y, (1400 - h) // 2)
+
+        # Normal 1920x1080 window -> returns None (no resize)
+        with patch.object(win_input, "get_client_rect", return_value=(0, 0, 1920, 1080)):
+            self.assertIsNone(win_input.ensure_16_9_window(12345))
+
+
 if __name__ == "__main__":
     unittest.main()
